@@ -1,0 +1,1 @@
+import("./entry.mjs").catch(error => { const root = document.getElementById("root"); root.dataset.error = error.message; root.textContent = "看板加载失败，请刷新重试。"; console.error(error); });
