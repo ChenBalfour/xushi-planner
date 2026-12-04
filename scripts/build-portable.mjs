@@ -26,10 +26,8 @@ const routes = {
   "ical.js": "ical.mjs",
   zod: "zod.mjs",
   "tesseract.js": "tesseract.mjs",
-  "@/lib/planner": "planner.mjs",
-  "@/lib/reading": "reading.mjs",
-  "@/components/planner-board": "planner-board.mjs",
-  "./planner": "planner.mjs",
+  "../domain/planner": "planner.mjs",
+  "../import/reading": "reading.mjs",
   "./planner-editor": "planner-editor.mjs",
 };
 
@@ -61,10 +59,10 @@ function rewriteImports(source) {
 }
 
 const files = {
-  "planner.mjs": "lib/planner.ts",
-  "reading.mjs": "lib/reading.ts",
-  "planner-editor.mjs": "components/planner-editor.tsx",
-  "planner-board.mjs": "components/planner-board.tsx",
+  "planner.mjs": "src/domain/planner.ts",
+  "reading.mjs": "src/import/reading.ts",
+  "planner-editor.mjs": "src/ui/planner-editor.tsx",
+  "planner-board.mjs": "src/ui/planner-board.tsx",
 };
 
 await mkdir(cache, { recursive: true });
@@ -77,7 +75,7 @@ for (const [name, path] of Object.entries(files)) {
   const result = babel.transform(input, { filename: path, presets: ["typescript", ["react", { runtime: "automatic" }]], comments: false });
   assets[name] = rewriteImports(result.code);
 }
-assets["planner.css"] = await readFile(join(root, "app/globals.css"), "utf8");
+assets["planner.css"] = await readFile(join(root, "src/ui/styles.css"), "utf8");
 assets["bootstrap.js"] = 'import("/assets/entry.mjs").catch(error => { const root = document.getElementById("root"); root.dataset.error = error.message; root.textContent = "看板加载失败，请刷新重试。"; console.error(error); });';
 assets["entry.mjs"] = [
   'import React from "/assets/react.mjs";',
@@ -85,20 +83,42 @@ assets["entry.mjs"] = [
   'import PlannerBoard from "/assets/planner-board.mjs";',
   'import { localDate } from "/assets/planner.mjs";',
   'const cloud = document.querySelector(\'meta[name="planner-cloud"]\')?.content === "yes";',
+  'const publicDemo = document.querySelector(\'meta[name="planner-demo"]\')?.content === "yes";',
   'const root = document.getElementById("root");',
   'const report = error => { console.error(error); root.dataset.error = error.message; root.textContent = "看板加载失败，请刷新重试。"; };',
-  'try { createRoot(root, { onUncaughtError: report }).render(React.createElement(PlannerBoard, { today: localDate(), cloud })); } catch (error) { report(error); }',
+  'try { createRoot(root, { onUncaughtError: report }).render(React.createElement(PlannerBoard, { today: localDate(), cloud, publicDemo })); } catch (error) { report(error); }',
 ].join("\n");
 
 const dist = join(root, "dist");
-await mkdir(join(dist, "server"), { recursive: true });
-await mkdir(join(dist, ".openai"), { recursive: true });
-const worker = await readFile(join(root, "worker/portable.mjs"), "utf8");
 const version = createHash("sha256").update(JSON.stringify(assets)).digest("hex").slice(0, 12);
-const prefix = "/assets/" + version + "/";
-const versionedAssets = Object.fromEntries(Object.entries(assets).map(([name, value]) => [name, value.replaceAll("/assets/", prefix)]));
-await writeFile(join(dist, "server/index.js"), worker.replace("__PLANNER_ASSET_PREFIX__", () => JSON.stringify(prefix))
-  .replace("__PLANNER_ASSETS__", () => JSON.stringify(versionedAssets)));
-await cp(join(root, ".openai/hosting.json"), join(dist, ".openai/hosting.json"));
-await cp(join(root, "drizzle"), join(dist, ".openai/drizzle"), { recursive: true });
-console.log("Built", Object.keys(assets).length, "modules and styles for Sites.");
+
+if (process.argv.includes("--demo")) {
+  const demo = join(dist, "demo");
+  const assetDirectory = join(demo, "assets", version);
+  const prefix = "./assets/" + version + "/";
+  await mkdir(assetDirectory, { recursive: true });
+  await Promise.all(Object.entries(assets).map(([name, content]) =>
+    writeFile(join(assetDirectory, name), content.replaceAll("/assets/", "./"))));
+  const html = [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<meta name="planner-demo" content="yes"><title>叙时</title>',
+    '<link rel="stylesheet" href="' + prefix + 'planner.css"></head>',
+    '<body><div id="root"><p role="status">正在加载看板…</p></div>',
+    '<script type="module" src="' + prefix + 'bootstrap.js"></script></body></html>',
+  ].join("\n");
+  await writeFile(join(demo, "index.html"), html);
+  await writeFile(join(demo, ".nojekyll"), "");
+  console.log("Built public demo in dist/demo.");
+} else {
+  await mkdir(join(dist, "server"), { recursive: true });
+  await mkdir(join(dist, ".openai"), { recursive: true });
+  const worker = await readFile(join(root, "src/server/worker.mjs"), "utf8");
+  const prefix = "/assets/" + version + "/";
+  const versionedAssets = Object.fromEntries(Object.entries(assets).map(([name, value]) => [name, value.replaceAll("/assets/", prefix)]));
+  await writeFile(join(dist, "server/index.js"), worker.replace("__PLANNER_ASSET_PREFIX__", () => JSON.stringify(prefix))
+    .replace("__PLANNER_ASSETS__", () => JSON.stringify(versionedAssets)));
+  await cp(join(root, ".openai/hosting.json"), join(dist, ".openai/hosting.json"));
+  await cp(join(root, "deploy/sites/migrations"), join(dist, ".openai/drizzle"), { recursive: true });
+  console.log("Built server and browser assets in dist.");
+}
