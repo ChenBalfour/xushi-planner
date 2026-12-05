@@ -86,3 +86,24 @@ test("private deployment isolates records and rejects outdated writes", async ()
     database.close();
   }
 });
+
+test("private CloudBase build uses anonymous session, shared board and revision guard", async () => {
+  const html = await readFile(new URL("dist/cloud/index.html", root), "utf8");
+  assert.match(html, /name="planner-cloud" content="yes"/);
+  assert.match(html, /cloudbase-js-sdk\/latest\/cloudbase\.full\.js/);
+  const version = html.match(/href="\.\/assets\/([^/]+)\/planner\.css"/)[1];
+  const entry = await readFile(new URL("dist/cloud/assets/" + version + "/entry.mjs", root), "utf8");
+  assert.match(entry, /signInAnonymously/);
+  assert.match(entry, /xushi-shared/);
+  assert.match(entry, /getSession/);
+  assert.match(entry, /rpc\("get_board"/);
+  assert.match(entry, /rpc\("save_board"/);
+  assert.match(entry, /setInterval/);
+  const board = await readFile(new URL("dist/cloud/assets/" + version + "/planner-board.mjs", root), "utf8");
+  assert.match(board, /conflict/);
+  assert.doesNotMatch(board, /退出登录/);
+  assert.doesNotMatch(board, /fetch\("\/api\/board"/);
+  // 就绪成功必须把 connecting 切到 online，且有超时兜底，否则页面永远转圈。
+  assert.match(board, /Promise\.race\(\[client\.ready\(\), timeout\]\)/);
+  assert.match(board, /if \(ok\)\s*\{\s*setCloudState\("online"\)/);
+});

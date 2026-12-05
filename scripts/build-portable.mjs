@@ -92,7 +92,67 @@ assets["entry.mjs"] = [
 const dist = join(root, "dist");
 const version = createHash("sha256").update(JSON.stringify(assets)).digest("hex").slice(0, 12);
 
-if (process.argv.includes("--demo")) {
+if (process.argv.includes("--cloud")) {
+  const envText = await readFile(join(root, ".env.local"), "utf8").catch(() => "");
+  const values = Object.fromEntries(envText.split(/\r?\n/)
+    .filter(line => line.includes("=") && !line.trim().startsWith("#"))
+    .map(line => { const at = line.indexOf("="); return [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
+  if (!values.VITE_CLOUDBASE_ENV_ID || !values.VITE_PUBLISHABLE_KEY) {
+    throw new Error("私有构建需要 .env.local 里的 VITE_CLOUDBASE_ENV_ID 和 VITE_PUBLISHABLE_KEY");
+  }
+  const configLiteral = JSON.stringify({
+    env: values.VITE_CLOUDBASE_ENV_ID,
+    region: values.VITE_CLOUDBASE_REGION || "ap-shanghai",
+    accessKey: values.VITE_PUBLISHABLE_KEY,
+  });
+  assets["entry.mjs"] = [
+    'import React from "/assets/react.mjs";',
+    'import { createRoot } from "/assets/react-dom.mjs";',
+    'import PlannerBoard from "/assets/planner-board.mjs";',
+    'import { localDate } from "/assets/planner.mjs";',
+    'const sdk = globalThis.cloudbase;',
+    'if (!sdk) throw new Error("CloudBase SDK 未加载");',
+    'const config = ' + configLiteral + ';',
+    'const app = sdk.init({ env: config.env, region: config.region, accessKey: config.accessKey });',
+    'const auth = app.auth;',
+    'const db = app.rdb();',
+    'const owner = "xushi-shared";',
+    'const unwrap = (value, key) => value && typeof value === "object" && key in value ? value[key] : value;',
+    'let connecting = null;',
+    'async function ensureSession() {',
+    '  if (connecting) return connecting;',
+    '  connecting = (async () => { const { data } = await auth.getSession(); if (data?.session) return true; const { error } = await auth.signInAnonymously(); if (error) throw new Error(error.message); return true; })();',
+    '  try { return await connecting; } finally { connecting = null; }',
+    '}',
+    'const client = {',
+    '  ready: async () => { try { return await ensureSession(); } catch { return false; } },',
+    '  onChange: () => {},',
+    '  getBoard: async () => { await ensureSession(); const { data, error } = await db.rpc("get_board", { p_owner: owner }); if (error) throw new Error(error.message); return unwrap(data, "get_board"); },',
+    '  saveBoard: async (revision, items) => { await ensureSession(); const { data, error } = await db.rpc("save_board", { p_owner: owner, p_revision: revision, p_items: items }); if (error) throw new Error(error.message); return unwrap(data, "save_board"); },',
+    '  subscribe: listener => { const timer = setInterval(() => listener(), 8000); return () => clearInterval(timer); },',
+    '};',
+    'const root = document.getElementById("root");',
+    'const report = error => { console.error(error); root.dataset.error = error.message; root.textContent = "看板加载失败，请刷新重试。"; };',
+    'try { createRoot(root, { onUncaughtError: report }).render(React.createElement(PlannerBoard, { today: localDate(), cloud: true, client })); } catch (error) { report(error); }',
+  ].join("\n");
+  const cloudDir = join(dist, "cloud");
+  const assetDirectory = join(cloudDir, "assets", version);
+  const prefix = "./assets/" + version + "/";
+  await mkdir(assetDirectory, { recursive: true });
+  await Promise.all(Object.entries(assets).map(([name, content]) =>
+    writeFile(join(assetDirectory, name), content.replaceAll("/assets/", "./"))));
+  const html = [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<meta name="planner-cloud" content="yes"><title>叙时</title>',
+    '<link rel="stylesheet" href="' + prefix + 'planner.css"></head>',
+    '<body><div id="root"><p role="status">正在加载看板…</p></div>',
+    '<script src="https://static.cloudbase.net/cloudbase-js-sdk/latest/cloudbase.full.js"></script>',
+    '<script type="module" src="' + prefix + 'bootstrap.js"></script></body></html>',
+  ].join("\n");
+  await writeFile(join(cloudDir, "index.html"), html);
+  console.log("Built private CloudBase build in dist/cloud.");
+} else if (process.argv.includes("--demo")) {
   const demo = join(dist, "demo");
   const assetDirectory = join(demo, "assets", version);
   const prefix = "./assets/" + version + "/";

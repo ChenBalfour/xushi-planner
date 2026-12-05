@@ -16,6 +16,36 @@ type Editing = { initial: Draft; item?: Item };
 type CloudData = { items: Item[]; revision: number };
 type View = "week" | "month";
 
+export type CloudClient = {
+  ready: () => Promise<boolean>;
+  onChange: (listener: (state: "offline" | "online" | "error", message?: string) => void) => void;
+  getBoard: () => Promise<CloudData>;
+  saveBoard: (revision: number, items: Item[]) => Promise<CloudData & { conflict: boolean }>;
+  subscribe: (listener: () => void) => () => void;
+};
+
+function CloudGate({ state, message, retry }: { state: "connecting" | "error"; message?: string; retry: () => void }) {
+  return <div className="cloud-login"><div className="gate-card">
+    <span className="brand-signet" aria-hidden="true"/>
+    <h1>叙时</h1>
+    {state === "connecting"
+      ? <p role="status">正在连接云端…</p>
+      : <><p className="login-error" role="alert">{message || "云端连接失败。"}</p><button className="button primary" onClick={retry}>重试</button></>}
+  </div></div>;
+}
+
+function ConflictDialog({ mine, remote, onKeepMine, onUseRemote, busy }: { mine: Item[]; remote: CloudData; onKeepMine: () => void; onUseRemote: () => void; busy: boolean }) {
+  return <div className="modal-backdrop"><div className="conflict-modal" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+    <h2 id="conflict-title">另一台设备刚改过</h2>
+    <p>云端已经是第 {remote.revision} 版，你这边的修改还没保存。要保留你的版本，还是用最新版？</p>
+    <p className="conflict-count">你的修改 {mine.length} 条 · 云端 {remote.items.length} 条</p>
+    <div className="conflict-actions">
+      <button className="button secondary" onClick={onUseRemote} disabled={busy}>用最新版</button>
+      <button className="button primary" onClick={onKeepMine} disabled={busy}>{busy ? "保存中…" : "保留我的"}</button>
+    </div>
+  </div></div>;
+}
+
 function moveMonth(date: string, offset: number): string {
   const month = new Date(monthStart(date) + "T12:00:00Z");
   month.setUTCMonth(month.getUTCMonth() + offset);
@@ -123,7 +153,12 @@ function LearningList({ rows, open, onToggle, onAdd }: { rows: Item[]; open: (it
   </section>;
 }
 
-export default function PlannerBoard({ today, cloud, publicDemo = false }: { today: string; cloud: boolean; publicDemo?: boolean }) {
+export default function PlannerBoard({ today, cloud, publicDemo = false, client }: { today: string; cloud: boolean; publicDemo?: boolean; client?: CloudClient }) {
+  const [cloudState, setCloudState] = useState<"connecting" | "online" | "error">("connecting");
+  const [cloudMessage, setCloudMessage] = useState("");
+  const [conflict, setConflict] = useState<{ mine: Item[]; remote: CloudData }>();
+  const [conflictBusy, setConflictBusy] = useState(false);
+  const revisionRef = useRef(0);
   const [anchor, setAnchor] = useState(today);
   const [view, setView] = useState<View>("week");
   const [records, setRecords] = useState<Item[]>([]);
@@ -145,13 +180,29 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
   const study = displayed.filter(item => item.type === "study_task");
 
   useEffect(() => {
+    if (!cloud || !client) { setCloudState("online"); return; }
+    let active = true;
+    client.onChange((state, message) => {
+      if (!active) return;
+      setCloudState(state);
+      setCloudMessage(message || "");
+    });
+    const timeout = new Promise<boolean>(resolve => window.setTimeout(() => resolve(false), 12000));
+    void Promise.race([client.ready(), timeout]).then(ok => {
+      if (!active) return;
+      if (ok) { setCloudState("online"); setCloudMessage(""); }
+      else { setCloudState("error"); setCloudMessage("匿名连接失败，请检查网络后重试。"); }
+    });
+    return () => { active = false; };
+  }, [cloud, client]);
+
+  useEffect(() => {
     let active = true;
     async function load() {
       try {
         if (cloud) {
-          const response = await fetch("/api/board", { cache: "no-store" });
-          if (!response.ok) throw new Error("云端看板暂不可用，请刷新重试。");
-          const result: CloudData = await response.json();
+          if (!client || cloudState !== "online") return;
+          const result = await client.getBoard();
           if (active) { setRecords(result.items); setRevision(result.revision); setDemo(!result.items.length && result.revision === 0); }
         } else {
           const raw = localStorage.getItem(localKey);
@@ -162,7 +213,21 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     }
     void load();
     return () => { active = false; };
-  }, [cloud]);
+  }, [cloud, client, cloudState]);
+
+  useEffect(() => { revisionRef.current = revision; }, [revision]);
+
+  useEffect(() => {
+    if (!cloud || cloudState !== "online" || !client) return;
+    return client.subscribe(() => {
+      void client.getBoard().then(result => {
+        if (result.revision === revisionRef.current) return;
+        setRecords(result.items);
+        setRevision(result.revision);
+        setDemo(!result.items.length && result.revision === 0);
+      }).catch(() => {});
+    });
+  }, [cloud, client, cloudState]);
 
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), 7000); return () => window.clearTimeout(timer); }, [toast]);
 
@@ -170,18 +235,32 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     if (!ready) { setToast("看板还未读取完成。"); return false; }
     try {
       if (cloud) {
-        const response = await fetch("/api/board", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, items: next }) });
-        const result = await response.json();
-        if (response.status === 409) {
-          const refreshed = await fetch("/api/board", { cache: "no-store" });
-          if (refreshed.ok) { const latest: CloudData = await refreshed.json(); setRecords(latest.items); setRevision(latest.revision); }
+        if (!client) throw new Error("云端客户端未就绪。");
+        const result = await client.saveBoard(revision, next);
+        if (result.conflict) {
+          setConflict({ mine: next, remote: { items: result.items, revision: result.revision } });
+          return false;
         }
-        if (!response.ok) throw new Error(result.error || "保存失败，请重试。");
         setRevision(result.revision);
       } else { localStorage.setItem(localKey, JSON.stringify(next)); }
       setRecords(next); setDemo(false); setToast(message); return true;
     } catch (error) { setToast(error instanceof Error ? error.message : "保存失败，请重试。"); return false; }
   };
+  async function resolveConflict(keepMine: boolean) {
+    if (!conflict || !client) return;
+    setConflictBusy(true);
+    try {
+      if (keepMine) {
+        const result = await client.saveBoard(conflict.remote.revision, conflict.mine);
+        if (result.conflict) { setToast("又冲突了，请稍后再试。"); return; }
+        setRecords(result.items); setRevision(result.revision); setToast("已用你的版本覆盖。");
+      } else {
+        setRecords(conflict.remote.items); setRevision(conflict.remote.revision); setToast("已载入最新版。");
+      }
+      setConflict(undefined);
+    } catch (error) { setToast(error instanceof Error ? error.message : "保存失败，请重试。"); }
+    finally { setConflictBusy(false); }
+  }
   function open(item: Item) {
     const { id: _id, done: _done, ...draft } = item;
     setEdit({ initial: item.source === "demo" ? { ...draft, source: "manual" } : draft, item: item.source === "demo" ? undefined : item });
@@ -199,6 +278,7 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
   function navigate(direction: number) {
     setAnchor(date => view === "week" ? dayShift(date, direction * 7) : moveMonth(date, direction));
   }
+  if (cloud && cloudState !== "online") return <CloudGate state={cloudState === "error" ? "error" : "connecting"} message={cloudMessage} retry={() => window.location.reload()} />;
   return <div className="planner">
     <header className="topbar"><div className="top-inner"><a className="brand" href="./" aria-label="叙时首页"><span className="brand-signet" aria-hidden="true"/><strong>叙时</strong></a><div className="top-actions"><button className="text-button conversation" disabled={!ready} onClick={() => setImportMode("ai")}>截图与聊天</button><button className="button primary" disabled={!ready} onClick={() => setImportMode("file")}><Upload size={16}/>导入</button></div></div></header>
     <main className="dashboard">
@@ -219,6 +299,7 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     {detail && <ItemDetails item={detail} close={() => setDetail(undefined)} edit={() => { setDetail(undefined); open(detail); }}/>}
     {edit && <ItemEditor initial={edit.initial} item={edit.item} records={records} save={save} close={() => setEdit(undefined)}/>}
     {importMode && <ImportEditor records={records} save={save} close={() => setImportMode(undefined)} initiallyAi={importMode === "ai"} cloud={cloud}/>}
+    {conflict && <ConflictDialog mine={conflict.mine} remote={conflict.remote} busy={conflictBusy} onKeepMine={() => void resolveConflict(true)} onUseRemote={() => void resolveConflict(false)} />}
     {toast && <div className="toast" role="status">{toast}<button className="icon-button" aria-label="关闭状态提示" onClick={() => setToast("")}><X size={18}/></button></div>}
   </div>;
 }

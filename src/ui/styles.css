@@ -167,6 +167,23 @@ textarea{resize:vertical}
 .toast .icon-button{color:#fff}
 .toast .icon-button:hover{background:#5b397a}
 
+.cloud-login{min-height:100vh;display:grid;place-items:center;padding:24px;background:#faf6ef}
+.cloud-login form,.cloud-login .gate-card{width:min(360px,100%);background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:30px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(78,52,105,.08)}
+.cloud-login .brand-signet{width:34px;height:34px}
+.cloud-login h1{margin:0;font-size:2rem;letter-spacing:.08em;color:#3b2859}
+.cloud-login p{margin:0 0 8px;color:#7a6a8d;font-size:.86rem}
+.cloud-login label{display:flex;flex-direction:column;gap:5px;font-size:.8rem;color:#6b5b7d}
+.cloud-login input{padding:10px 12px;border:1px solid #ddd2e8;border-radius:9px;font:inherit;background:#fdfbff}
+.cloud-login button{margin-top:6px}
+.cloud-login .login-error{color:#b3372d;font-size:.82rem}
+
+.modal-backdrop{position:fixed;inset:0;background:rgba(34,22,50,.45);display:grid;place-items:center;z-index:20;padding:18px}
+.conflict-modal{width:min(420px,100%);background:#fff;border:1px solid #e6ddd0;border-radius:14px;padding:24px;box-shadow:0 18px 50px rgba(40,25,60,.25)}
+.conflict-modal h2{margin:0 0 10px;font-size:1.2rem;color:#3b2859}
+.conflict-modal p{margin:0 0 10px;color:#6b5b7d;font-size:.86rem;line-height:1.6}
+.conflict-modal .conflict-count{font-size:.78rem;color:#8a7a9c;background:#f7f3fb;border-radius:8px;padding:8px 10px}
+.conflict-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+
 
 @media(max-width:1060px){.top-inner,.dashboard{padding-left:23px;padding-right:23px}.panels{grid-template-columns:minmax(0,2.4fr) minmax(240px,1fr);gap:16px}.panel{padding-inline:13px}}
 @media(max-width:760px){.top-inner,.dashboard{padding-inline:15px}.top-inner{min-height:56px}.dashboard{padding-top:15px}.hero{min-height:112px}.hero h1{font-size:2.25rem}.period-notes{margin-top:9px}.calendar-sketch{width:min(44%,240px);margin-right:0}.mobile-tabs{display:flex;gap:6px;margin:9px 0 11px}.mobile-tabs button{flex:1}.panels{display:block;margin-top:0}.mobile-calendar .learning-panel,.mobile-learning .calendar-panel{display:none}.panel{padding:12px}.week-agenda{grid-template-columns:1fr;min-height:0}.week-agenda .agenda-day{display:grid;grid-template-columns:57px minmax(0,1fr);border-right:0;border-top:1px solid var(--line);min-height:54px}.week-agenda .agenda-day:first-child{border-top:0}.day-heading{border-bottom:0;border-right:1px solid var(--line);padding:7px 4px}.day-heading strong{font-size:1.06rem}.agenda-today .day-heading{box-shadow:inset 2px 0 #b49062}.week-agenda .day-items{padding:7px 8px;align-items:flex-start}.week-agenda .day-item{width:auto;max-width:100%;padding-inline:7px}.month-agenda .agenda-day{min-height:70px}.month-agenda .day-items{padding-inline:2px}.month-agenda .day-item{font-size:.72rem;gap:3px;padding-inline:2px}.month-agenda .event-dot{display:none}.month-date{width:27px;height:25px}.calendar-heading h2{font-size:1.13rem}}
