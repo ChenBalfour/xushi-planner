@@ -2,7 +2,7 @@
 
 从课程资料、通知和群聊中找出与你有关的安排。用分组名单和教学周推算展示课节，再按群内约定计算交稿时间。保存前逐条看依据，检查重复和改期。切换「完整看板」可以查看实习和自主学习。
 
-**[校园版使用指南](docs/campus-local.md)** · [重构路线](docs/campus-roadmap.md) · [虚构样例](examples/campus/)
+**[校园版使用指南](docs/campus-local.md)** · [下一版交互设计（草案）](docs/campus-assistant-design.md) · [重构路线](docs/campus-roadmap.md) · [虚构样例](examples/campus/)
 
 本机校园版支持读取表格、PDF、Word、PPT 和研究生院公开通知。首次运行需要 Node.js 22.13+ 和 Python 3.10+。
 
