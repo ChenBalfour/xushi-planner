@@ -13,8 +13,17 @@ function validRow(row) {
     && (row.durationMinutes === undefined || Number.isInteger(row.durationMinutes) && row.durationMinutes > 0 && row.durationMinutes <= 1440);
 }
 
+// Keep uploads, matching inputs and private provenance out of the shared store.
+const recordFields = new Set(["title", "group", "category", "type", "date", "startAt", "endAt", "dueAt",
+  "durationMinutes", "externalId", "source", "evidence", "id", "done", "needsReview"]);
+const optionalText = (value, limit) => value === undefined || (typeof value === "string" && value.length <= limit);
+
 function validRecord(row) {
   if (!validRow(row) || typeof row.id !== "string" || typeof row.done !== "boolean" || row.needsReview) return false;
+  if (!Object.keys(row).every(key => recordFields.has(key))
+    || !["bb", "json", "ai", "image", "manual", "demo", "campus"].includes(row.source)
+    || !optionalText(row.group, 100) || !optionalText(row.evidence, 240) || !optionalText(row.externalId, 700)
+    || !optionalText(row.needsReview, 0)) return false;
   if (row.type === "deadline") return Boolean(row.dueAt || row.date);
   if (row.startAt || row.endAt) return row.startAt && row.endAt && Date.parse(row.startAt) < Date.parse(row.endAt);
   return row.type === "study_task" || Boolean(row.date);

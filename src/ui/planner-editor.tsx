@@ -7,7 +7,7 @@ import { readNotes, readScreenshot } from "../import/reading";
 
 export type Save = (items: Item[], message: string) => Promise<boolean>;
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return <dialog ref={ref} className="planner-dialog" onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-label={title}>
@@ -21,6 +21,7 @@ export function ItemDetails({ item, close, edit }: { item: Item; close: () => vo
       <div><dt>时间</dt><dd>{describeTime(item)}</dd></div>
       <div><dt>归属</dt><dd>{categories[item.category]}</dd></div>
       {item.group && <div><dt>课程或项目</dt><dd>{item.group}</dd></div>}
+      {item.evidence && <div><dt>依据</dt><dd>{item.evidence}</dd></div>}
     </dl>
     <footer className="dialog-actions"><span className="spacer"/><button className="button secondary" onClick={edit}>编辑事项</button><button className="button primary" onClick={close}>完成</button></footer>
   </Dialog>;
@@ -106,12 +107,13 @@ export function ImportEditor({ records, close, save, initiallyAi, cloud }: { rec
   const [json, setJson] = useState("");
   const [image, setImage] = useState<File>();
   const [progress, setProgress] = useState<number>();
+  const [available, setAvailable] = useState(false);
   const [online, setOnline] = useState(false);
   const [openRow, setOpenRow] = useState<string>();
   const files = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!cloud) return;
-    void fetch("/api/extract").then(r => r.ok ? r.json() : null).then((r: { available?: boolean } | null) => setOnline(Boolean(r?.available))).catch(() => {});
+    void fetch("/api/extract").then(r => r.ok ? r.json() : null).then((r: { available?: boolean } | null) => setAvailable(Boolean(r?.available))).catch(() => {});
   }, [cloud]);
 
   const batch = useMemo(() => {
@@ -197,7 +199,8 @@ export function ImportEditor({ records, close, save, initiallyAi, cloud }: { rec
       <label>你想加入什么？<textarea rows={3} value={message} maxLength={5000} onChange={e => setMessage(e.target.value)} placeholder="例如：下周想练两次算法，每次 45 分钟。" /></label>
       {image && <div className="image-name"><ImagePlus size={17} />{image.name}<button className="icon-button" aria-label="移除截图" onClick={() => setImage(undefined)}><X size={16}/></button></div>}
       <div className="inline-actions"><label className="button secondary upload-label"><ImagePlus size={17}/>添加截图<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files?.[0]; if (file) selectImage(file); e.target.value = ""; }} /></label><button className="button primary" disabled={busy || (!image && !message.trim())} onClick={extract}><Sparkles size={17}/>{busy ? (progress === undefined ? "正在识别…" : `正在识别 ${progress}%`) : "生成草稿"}</button></div>
-      <p className="small-note">{online ? "图片会发送给 AI 识别。核对后再保存。" : "截图可拖入或粘贴。当前截图在浏览器内识别，草稿可手动修正。"}</p>
+      <label className="cloud-opt">{available && <span><input type="checkbox" checked={online} onChange={e => setOnline(e.target.checked)} /> 本次允许将输入和草稿发给云端识别</span>}</label>
+        <p className="small-note">{online ? "文字、图片和已有草稿会发送给 AI 识别。核对后再保存。" : "截图可拖入或粘贴。当前截图在浏览器内识别，草稿可手动修正。"}</p>
     </div>}
     {notice && <p className="small-note" role="status">{notice}</p>}
     {issues.map((issue, i) => <p className="warning" key={i} role="alert"><CircleAlert size={17}/>{issue}</p>)}

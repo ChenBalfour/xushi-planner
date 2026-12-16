@@ -15,7 +15,7 @@ export const draftSchema = z.object({
   startAt: instant.optional(), endAt: instant.optional(), dueAt: instant.optional(),
   durationMinutes: z.number().int().positive().max(1440).optional(),
   externalId: z.string().max(700).optional(),
-  source: z.enum(["bb", "json", "ai", "image", "manual", "demo"]),
+  source: z.enum(["bb", "json", "ai", "image", "manual", "demo", "campus"]),
   evidence: z.string().max(240).optional(),
   needsReview: z.string().max(240).optional(),
 });

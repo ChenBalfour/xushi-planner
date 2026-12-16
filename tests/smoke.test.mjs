@@ -78,6 +78,10 @@ test("private deployment isolates records and rejects outdated writes", async ()
     }), { DB });
     assert.equal((await api()).status, 401);
     const row = { id: "3a99f245-a28f-4209-b55e-bf59c8cf17df", title: "自学测试", category: "learning", type: "study_task", source: "manual", done: false };
+    for (const extra of [{studentId: "demo"}, {evidence: "x".repeat(241)}, {rawChat: "example"}, {source:"unexpected"}]) {
+      const body = JSON.stringify({revision: 0, items: [{...row, ...extra}]});
+      assert.equal((await api("owner-a", {method:"PUT", body})).status, 400);
+    }
     assert.equal((await api("owner-a", { method: "PUT", body: JSON.stringify({ revision: 0, items: [row] }) })).status, 200);
     assert.equal((await api("owner-a", { method: "PUT", body: JSON.stringify({ revision: 0, items: [] }) })).status, 409);
     assert.deepEqual(await (await api("owner-b")).json(), { revision: 0, items: [] });
@@ -115,4 +119,66 @@ test("the demo importer recognizes a campus replay, a repeat and a revised teach
   assert.deepEqual(revised.map(row => row.decision.item.id), saved.map(item => item.id));
   assert.equal(revised[0].draft.startAt, "2026-11-25T14:00:00+08:00");
   assert.equal(revised[1].draft.dueAt, "2026-11-24T20:00:00+08:00");
+});
+
+test("campus preview resolves group times and does not silently discard requirement changes", async () => {
+  const html = await readDemo(demoPrefix + "index.html");
+  const script = new URL(html.match(/src="([^"]+)"/)[1], site + demoPrefix);
+  const module = await linkModule(new URL("./campus.mjs", script).pathname, readDemo);
+  await module.evaluate();
+  const { demoPlan, demoText, suggest, teachingDay, inspectDrafts, reviseItem, readInOrder } = module.namespace;
+  const run = (patch={}, text=demoText) => suggest({...demoPlan,...patch},text,"2026-11-15",[],true);
+  const { drafts, warnings } = run();
+  assert.deepEqual(warnings, []);
+  assert.equal(drafts[0].startAt, "2026-11-18T14:00:00+08:00");
+  assert.equal(drafts[1].dueAt, "2026-11-17T20:00:00+08:00");
+  assert.equal(drafts[2].startAt, "2026-11-16T19:00:00+08:00");
+  const saved = drafts.map(d => ({...d,id:crypto.randomUUID(),done:false}));
+  const order = [];
+  let team = "";
+  await readInOrder(["schedule","roster"], async (file,i) => {
+    order.push([file,i,team]);
+    if (file === "roster") team = "7";
+    return !team;
+  }, () => !!team);
+  assert.deepEqual(order,[["schedule",0,""],["roster",1,""],["schedule",0,"7"]]);
+  assert.equal(run({}, "第8组 Pre前一晚8点交PPT").drafts.length,1);
+  assert.equal(run({}, "第7组 Pre前一晚8点交PPT").drafts.length,2);
+  assert.equal(run({}, "T03 明天 19:00-20:00 组会").drafts.length,1);
+  const changes = patch => inspectDrafts(run(patch).drafts, saved).map(row=>row.kind);
+  assert.deepEqual(changes({}), ["duplicate","duplicate","duplicate"]);
+  assert.deepEqual(changes({week:"12"}), ["changed","changed","duplicate"]);
+  const regroup = run({team:"8",week:"12",groupRef:"新分组"}).drafts[0];
+  const original = {...saved[0],done:true};
+  const revised = reviseItem(original,regroup,"update");
+  assert.equal(revised.title, "小组展示 · 第 8 组（所在课节）");
+  assert.equal(revised.done,true);
+  assert.equal(revised.id,original.id);
+  assert.equal(inspectDrafts([regroup],[revised])[0].kind,"duplicate");
+  assert.equal(reviseItem(original,regroup,"keep").startAt,original.startAt);
+  assert.equal(reviseItem(original,regroup,"keepTitle").title,original.title);
+  assert.deepEqual(changes({note:"另交讲稿"}), ["revision","revision","revision"]);
+  assert.equal(teachingDay({...demoPlan,skipped:"2026-10-05"}), "2026-11-25");
+  assert.equal(teachingDay({...demoPlan,actualDay:"2026-11-21"}), "2026-11-21");
+  assert.equal(run({week:""}).drafts.length, 1);
+  assert.equal(run({team:""}).drafts.length, 1);
+  assert.equal(run({section:""}).drafts.length, 1);
+  assert.equal(run({}, "Pre 前一天20:00交稿\n展示前两天20:00交材料").drafts.length, 1);
+});
+
+test("campus messages depend on their original send date, never today", async () => {
+  const html = await readDemo(demoPrefix + "index.html");
+  const script = new URL(html.match(/src="([^"]+)"/)[1], site + demoPrefix);
+  const module = await linkModule(new URL("./campus-message.mjs", script).pathname, readDemo);
+  await module.evaluate();
+  const { parseCampusMessage: parse } = module.namespace;
+  assert.equal(parse("明天晚上七点到八点组会","").events.length,0);
+  assert.equal(parse("明天晚上七点到八点组会","2026-12-31").events[0].date,"2027-01-01");
+  assert.equal(parse("下周三 14:00-15:00 组会","2026-11-15").events[0].date,"2026-11-18");
+  assert.equal(parse("明天下午三点交初稿","2026-12-31").events[0].start,"15:00");
+  assert.equal(parse("pre前一晚8点交PPT","").relative.cutoff,"20:00");
+  assert.equal(parse("2026年11月18日 14:00-16:00 期末考试","").events[0].kind,"exam");
+  assert.equal(parse("明天组会取消","2026-12-31").events.length,0);
+  assert.equal(parse("明天晚上七点组会？","2026-12-31").events.length,0);
+  assert.equal(parse("2026-02-29 19:00-20:00 组会","").events.length,0);
 });

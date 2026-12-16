@@ -1,12 +1,26 @@
 # 叙时
 
-个人日程看板，把学校截止事项、实习和自主学习放在一处。周历与月历按天显示事项，点开查看具体时间。支持 ICS、JSON、截图和文字导入，保存前检查重复、改期与时段重叠。
+从课程资料、通知和群聊中找出与你有关的安排。用分组名单和教学周推算展示课节，再按群内约定计算交稿时间。保存前逐条看依据，检查重复和改期。切换「完整看板」可以查看实习和自主学习。
+
+**[校园版使用指南](docs/campus-local.md)** · [重构路线](docs/campus-roadmap.md) · [虚构样例](examples/campus/)
+
+本机校园版支持读取表格、PDF、Word、PPT 和研究生院公开通知。首次运行需要 Node.js 22.13+ 和 Python 3.10+。
+
+~~~sh
+python -m pip install -r tools/campus/requirements.txt
+node scripts/build-portable.mjs --demo
+python -B tools/campus/serve.py
+~~~
+
+打开 [校园版](http://127.0.0.1:4174/xushi-planner/)，点击「课程收件箱 → 填入虚构示例」。
+
+## 已发布的试用版
 
 [打开叙时试用版](https://chenbalfour.github.io/xushi-planner/)
 
 试用版适合用手机或电脑看界面、试导入。试用数据保存在当前浏览器里。跨设备使用需要登录私有部署，日程由后端保存。
 
-## 本地运行
+## 仅预览网页
 
 需要 Node.js 22.13 或更新版本。首次构建会下载固定版本的浏览器依赖。
 
@@ -27,6 +41,7 @@ node scripts/preview-portable.mjs
 | `src/server/` | 私有部署的登录后存储和可选云端识别接口 |
 | `deploy/sites/` | Sites 数据库迁移 |
 | `scripts/` | 构建和启动本地预览 |
+| `tools/campus/` | 本机读取、校网采集和 BB 附件归档 |
 | `tests/` | 部署产物、日程规则和持久化检查 |
 
 ## 构建与发布
