@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Inbox, Plus, Upload, X } from "lucide-react";
 import { categories, dayShift, describeTime, itemDay, itemSchema, localClock, localDate, timestamp, weekOf, type Category, type Draft, type Item } from "../domain/planner";
+import { CampusInbox, CampusSidebar } from "./campus-inbox";
 import { ImportEditor, ItemDetails, ItemEditor, type Save } from "./planner-editor";
 
 const localKey = "purple-study-board-v1";
@@ -67,6 +68,8 @@ function CalendarSketch() {
 function demoItems(week: string): Item[] {
   const at = (day: number, time: string) => timestamp(dayShift(week, day), time);
   const events: Omit<Item, "id" | "source" | "done">[] = [
+    { title: "第 7 组展示", category: "school", type: "event", startAt: at(2, "14:00"), endAt: at(2, "16:00"), group: "自然语言处理", evidence: "示例 · 展示安排第 3 页，T02 课节" },
+    { title: "组内交 PPT", category: "school", type: "deadline", dueAt: at(1,"20:00"), group:"自然语言处理", evidence:"示例 · 展示前一天 20:00" },
     { title: "统计小测提交", category: "school", type: "deadline", dueAt: at(0, "23:59"), group: "应用统计" },
     { title: "项目周会", category: "internship", type: "event", startAt: at(1, "10:00"), endAt: at(1, "11:30"), group: "产品实习" },
     { title: "算法练习", category: "learning", type: "study_task", startAt: at(2, "14:00"), endAt: at(2, "15:30"), durationMinutes: 90, group: "数据结构" },
@@ -76,7 +79,7 @@ function demoItems(week: string): Item[] {
     { title: "整理英语词汇笔记", category: "learning", type: "study_task", durationMinutes: 30, group: "英语表达" },
     { title: "复盘动态规划", category: "learning", type: "study_task", durationMinutes: 45, group: "数据结构" },
   ];
-  return events.map((event, i) => ({ ...event, id: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), source: "demo", done: i === 7 }));
+  return events.map((event, i) => ({ ...event, id: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), source: "demo", done: i === 9 }));
 }
 
 function CalendarGrid({ records, date: anchor, view, today, open, openWeek }: { records: Item[]; date: string; view: View; today: string; open: (item: Item) => void; openWeek: (date: string) => void }) {
@@ -131,6 +134,8 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
   const [ready, setReady] = useState(false);
   const [demo, setDemo] = useState(true);
   const [filter, setFilter] = useState<Category[]>([...filters]);
+  const [campus, setCampus] = useState(true);
+  const [inbox, setInbox] = useState(false);
   const [tab, setTab] = useState("calendar");
   const [edit, setEdit] = useState<Editing>();
   const [detail, setDetail] = useState<Item>();
@@ -187,7 +192,7 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     setEdit({ initial: item.source === "demo" ? { ...draft, source: "manual" } : draft, item: item.source === "demo" ? undefined : item });
   }
   function add(type: Draft["type"]) {
-    setEdit({ initial: { title: "", category: type === "study_task" ? "learning" : "internship", type, source: "manual", date: type === "event" ? anchor : undefined } });
+    setEdit({ initial: { title: "", category: type === "study_task" ? "learning" : campus ? "school" : "internship", type, source: "manual", date: type === "event" ? anchor : undefined } });
   }
   function toggle(item: Item) {
     const message = item.done ? "任务已重新打开" : "已记录学习完成";
@@ -200,22 +205,23 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     setAnchor(date => view === "week" ? dayShift(date, direction * 7) : moveMonth(date, direction));
   }
   return <div className="planner">
-    <header className="topbar"><div className="top-inner"><a className="brand" href="./" aria-label="叙时首页"><span className="brand-signet" aria-hidden="true"/><strong>叙时</strong></a><div className="top-actions"><button className="text-button conversation" disabled={!ready} onClick={() => setImportMode("ai")}>截图与聊天</button><button className="button primary" disabled={!ready} onClick={() => setImportMode("file")}><Upload size={16}/>导入</button></div></div></header>
+    <header className="topbar"><div className="top-inner"><a className="brand" href="./" aria-label="叙时首页"><span className="brand-signet" aria-hidden="true"/><strong>叙时</strong></a><div className="top-actions"><button className="campus-toggle" onClick={()=>{setCampus(!campus);setTab("calendar");}}>{campus?"完整看板":"校园版"}</button><button className="button secondary" disabled={!ready} onClick={()=>setInbox(true)}><Inbox size={16}/>课程收件箱</button><button className="text-button conversation" disabled={!ready} onClick={() => setImportMode("ai")}>截图与聊天</button><button className="button primary" disabled={!ready} onClick={() => setImportMode("file")}><Upload size={16}/>导入</button></div></div></header>
     <main className="dashboard">
-      {publicDemo && <p className="preview-mode">公开试用 · 数据保存在当前浏览器</p>}
-      <div className="hero"><div className="hero-text"><h1>我的日程</h1><div className="period-notes" aria-label="当前时段概览"><span>截止 <strong>{period.filter(item => item.category === "school" && item.type === "deadline").length}</strong></span><span>实习 <strong>{period.filter(item => item.category === "internship").length}</strong></span><span>学习待办 <strong>{study.filter(item => !item.done).length}</strong></span></div></div><CalendarSketch /></div>
+      {publicDemo && <p className="preview-mode">{document.querySelector('meta[name="xushi-local"]')?"本机文件版 · 课程材料在本机解析":"公开试用 · 数据保存在当前浏览器"}</p>}
+      <div className="hero"><div className="hero-text"><h1>{campus?"我的校园":"我的日程"}</h1><div className="period-notes" aria-label="当前时段概览"><span>截止 <strong>{period.filter(item => item.category === "school" && item.type === "deadline").length}</strong></span>{campus ? <><span>课程安排 <strong>{period.filter(i=>i.type==="event" && i.category==="school").length}</strong></span><span>课程 <strong>{new Set(period.filter(i=>i.category==="school" && i.group).map(i=>i.group)).size}</strong></span></> : <><span>实习 <strong>{period.filter(item => item.category === "internship").length}</strong></span><span>学习待办 <strong>{study.filter(item => !item.done).length}</strong></span></>}</div></div><CalendarSketch /></div>
       {showDemo && <div className="demo-note"><span>示例数据</span><button className="text-button" onClick={() => setDemo(false)}>隐藏示例</button></div>}
-      <div className="mobile-tabs" role="group" aria-label="切换看板"><button className={tab === "calendar" ? "selected" : ""} onClick={() => setTab("calendar")}><CalendarDays size={18}/>日历</button><button className={tab === "learning" ? "selected" : ""} onClick={() => setTab("learning")}><BookOpen size={18}/>学习</button></div>
+      <div className="mobile-tabs" role="group" aria-label="切换看板"><button className={tab === "calendar" ? "selected" : ""} onClick={() => setTab("calendar")}><CalendarDays size={18}/>日历</button><button className={tab === "learning" ? "selected" : ""} onClick={() => setTab("learning")}><BookOpen size={18}/>{campus?"课程":"学习"}</button></div>
       <div className={"panels mobile-" + tab}>
         <section className="panel calendar-panel" id="calendar">
           <div className="section-heading calendar-heading"><h2>{periodLabel}</h2><div className="week-nav"><button className="icon-button bordered" aria-label={"上一" + periodType} onClick={() => navigate(-1)}><ChevronLeft size={17}/></button><button className="button secondary current-week" onClick={() => setAnchor(today)}>{"本" + periodType}</button><button className="icon-button bordered" aria-label={"下一" + periodType} onClick={() => navigate(1)}><ChevronRight size={17}/></button></div></div>
           <div className="calendar-tools"><div className="view-switch" role="group" aria-label="日历视图"><button aria-pressed={view === "week"} onClick={() => setView("week")}>周视图</button><button aria-pressed={view === "month"} onClick={() => setView("month")}>月视图</button></div><button className="button secondary add-event" onClick={() => add("event")} disabled={!ready}><Plus size={16}/>添加事项</button></div>
-          <div className="calendar-filters"><div>{filters.map(category => <button className={"filter-pill " + category + (filter.includes(category) ? " active" : "")} aria-pressed={filter.includes(category)} key={category} onClick={() => setFilter(previous => previous.includes(category) ? previous.filter(value => value !== category) : [...previous, category])}><span/>{category === "learning" ? "学习" : categories[category]}</button>)}</div></div>
-          <CalendarGrid records={displayed.filter(item => filter.includes(item.category))} date={anchor} view={view} today={today} open={setDetail} openWeek={date => { setAnchor(date); setView("week"); }}/>
+          <div className="calendar-filters"><div>{filters.filter(category=>!campus || category==="school").map(category => <button className={"filter-pill " + category + (filter.includes(category) ? " active" : "")} aria-pressed={filter.includes(category)} key={category} onClick={() => setFilter(previous => previous.includes(category) ? previous.filter(value => value !== category) : [...previous, category])}><span/>{category === "learning" ? "学习" : categories[category]}</button>)}</div></div>
+          <CalendarGrid records={displayed.filter(item => (!campus || item.category==="school") && filter.includes(item.category))} date={anchor} view={view} today={today} open={setDetail} openWeek={date => { setAnchor(date); setView("week"); }}/>
         </section>
-        <LearningList rows={study} open={open} onToggle={toggle} onAdd={() => add("study_task")}/>
+        {campus ? <CampusSidebar items={period} open={setDetail} inbox={()=>setInbox(true)}/> : <LearningList rows={study} open={open} onToggle={toggle} onAdd={() => add("study_task")}/>}
       </div>
     </main>
+    {inbox && <CampusInbox records={records} save={save} close={()=>setInbox(false)} saved={date=>{setInbox(false);setAnchor(date);setTab("calendar");setFilter(f=>f.includes("school")?f:[...f,"school"]);}} cloud={cloud}/>}
     {detail && <ItemDetails item={detail} close={() => setDetail(undefined)} edit={() => { setDetail(undefined); open(detail); }}/>}
     {edit && <ItemEditor initial={edit.initial} item={edit.item} records={records} save={save} close={() => setEdit(undefined)}/>}
     {importMode && <ImportEditor records={records} save={save} close={() => setImportMode(undefined)} initiallyAi={importMode === "ai"} cloud={cloud}/>}

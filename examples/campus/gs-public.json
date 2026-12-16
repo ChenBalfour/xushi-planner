@@ -1,0 +1,12 @@
+{
+  "term": "2026fall",
+  "course": "GS",
+  "pages": [
+    "https://gs.cuhk.edu.cn/taxonomy/term/160"
+  ],
+  "content": ".list-1-0.list-body, article .block-region-content",
+  "articles": ".list-body a[href*='/article/']",
+  "next": ".list-body a[rel=next]",
+  "max_articles": 2,
+  "attachments": false
+}

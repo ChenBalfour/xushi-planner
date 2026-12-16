@@ -26,6 +26,10 @@ const routes = {
   "ical.js": "ical.mjs",
   zod: "zod.mjs",
   "tesseract.js": "tesseract.mjs",
+  "../domain/campus": "campus.mjs",
+  "../import/campus-library": "campus-library.mjs",
+  "../import/campus-message": "campus-message.mjs",
+  "./campus-inbox": "campus-inbox.mjs",
   "../domain/planner": "planner.mjs",
   "../import/reading": "reading.mjs",
   "./planner-editor": "planner-editor.mjs",
@@ -60,6 +64,10 @@ function rewriteImports(source) {
 
 const files = {
   "planner.mjs": "src/domain/planner.ts",
+  "campus.mjs": "src/domain/campus.ts",
+  "campus-library.mjs": "src/import/campus-library.ts",
+  "campus-message.mjs": "src/import/campus-message.ts",
+  "campus-inbox.mjs": "src/ui/campus-inbox.tsx",
   "reading.mjs": "src/import/reading.ts",
   "planner-editor.mjs": "src/ui/planner-editor.tsx",
   "planner-board.mjs": "src/ui/planner-board.tsx",
@@ -75,7 +83,7 @@ for (const [name, path] of Object.entries(files)) {
   const result = babel.transform(input, { filename: path, presets: ["typescript", ["react", { runtime: "automatic" }]], comments: false });
   assets[name] = rewriteImports(result.code);
 }
-assets["planner.css"] = await readFile(join(root, "src/ui/styles.css"), "utf8");
+assets["planner.css"] = (await Promise.all(["styles.css","campus.css"].map(name => readFile(join(root, "src/ui", name), "utf8")))).join("\n");
 assets["bootstrap.js"] = 'import("/assets/entry.mjs").catch(error => { const root = document.getElementById("root"); root.dataset.error = error.message; root.textContent = "看板加载失败，请刷新重试。"; console.error(error); });';
 assets["entry.mjs"] = [
   'import React from "/assets/react.mjs";',

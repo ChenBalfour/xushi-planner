@@ -1,0 +1,93 @@
+{
+  "selection": {
+    "term": "2026-fall",
+    "course": "DEMO101",
+    "assignment": "team-pre",
+    "studentKey": "demo-student",
+    "section": "T02"
+  },
+  "groups": [
+    {
+      "term": "2026-fall",
+      "course": "DEMO102",
+      "assignment": "team-pre",
+      "studentKey": "demo-student",
+      "group": "2",
+      "ref": "其他课分组表 · 第 3 行"
+    },
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "assignment": "lab",
+      "studentKey": "demo-student",
+      "group": "4",
+      "ref": "实验分组 · 第 5 行"
+    },
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "assignment": "team-pre",
+      "studentKey": "demo-student",
+      "group": "7",
+      "ref": "分组表 · 第 18 行"
+    }
+  ],
+  "presentations": [
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "assignment": "team-pre",
+      "groups": [
+        "7",
+        "8"
+      ],
+      "week": 11,
+      "ref": "展示顺序 · 第 3 页"
+    }
+  ],
+  "tutorials": [
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "section": "T01",
+      "weekday": 1,
+      "start": "10:00",
+      "end": "12:00",
+      "ref": "时间表 · T01"
+    },
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "section": "T02",
+      "weekday": 3,
+      "start": "14:00",
+      "end": "16:00",
+      "ref": "大纲 · Tutorial T02"
+    }
+  ],
+  "weeks": [
+    {
+      "term": "2026-fall",
+      "week": 11,
+      "monday": "2026-11-16",
+      "ref": "示例校历 · W11"
+    },
+    {
+      "term": "2026-fall",
+      "week": 12,
+      "monday": "2026-11-23",
+      "ref": "示例校历 · W12"
+    }
+  ],
+  "messages": [
+    {
+      "term": "2026-fall",
+      "course": "DEMO101",
+      "assignment": "team-pre",
+      "group": "7",
+      "daysBefore": 1,
+      "at": "20:00",
+      "ref": "示例组内消息 · 展示前一天 20:00 交 PPT"
+    }
+  ]
+}

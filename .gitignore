@@ -6,3 +6,7 @@
 .dev.vars*
 *.pem
 .DS_Store
+/private/
+__pycache__/
+*.pyc
+.venv/
