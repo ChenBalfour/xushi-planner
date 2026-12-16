@@ -182,3 +182,35 @@ test("campus messages depend on their original send date, never today", async ()
   assert.equal(parse("明天晚上七点组会？","2026-12-31").events.length,0);
   assert.equal(parse("2026-02-29 19:00-20:00 组会","").events.length,0);
 });
+
+test('course library accepts only current, verified local materials', async () => {
+  const html = await readDemo(demoPrefix + "index.html");
+  const script = new URL(html.match(/src="([^"]+)"/)[1], site + demoPrefix);
+  const mod = await linkModule(new URL("./campus-library.mjs", script).pathname, readDemo);
+  await mod.evaluate();
+  const {openLibrary} = mod.namespace;
+  const enc = new TextEncoder();
+  const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))]
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+  const mk = (name, body) => new File([body], name, {type: 'text/plain'});
+  const h1 = await sha('one'), h2 = await sha('two'), h3 = await sha('three');
+  const manifest = (files) => JSON.stringify({term: '2026fall', course: 'DEMO',
+    checked_at: '2026-12-14T00:00:00Z', issues: [], files});
+  const f1 = {download: h1 + '.txt', sha256: h1, title: 'Demo', page: 'https://gs.cuhk.edu.cn/file?key=example', stale: false};
+  const f2 = {download: h2 + '.txt', sha256: h2, title: 'Stale', page: 'https://example.org/s', stale: true};
+  const f3 = {download: h3 + '.txt', sha256: h3, title: 'Bad', page: 'https://example.org/b', stale: false};
+  const files = [
+    mk(h1 + '.txt', 'one'), mk(h2 + '.txt', 'two'), mk(h3 + '.txt', 'tampered'),
+    mk('sync-1760000000000000001.json', manifest([f2])),
+    mk('sync-1760000000000000002.json', manifest([f1, f2, f3, {...f1,download:'../'+f1.download}])),
+    mk('sync-1760000000000000000.json', manifest([f2])),
+  ];
+  const lib = await openLibrary(files);
+  assert.equal(lib.course, 'DEMO');
+  assert.equal(lib.entries.length, 1);
+  assert.equal(lib.entries[0].file.name, h1 + '.txt');
+  assert.ok(lib.entries[0].ref.endsWith(h1.slice(0,8)));
+  assert.equal(lib.entries[0].page, '');
+  assert.ok(lib.warnings.length >= 3);
+  await assert.rejects(openLibrary([mk('arbitrary/path.json', manifest([f1]))]));
+});

@@ -27,6 +27,7 @@ const routes = {
   zod: "zod.mjs",
   "tesseract.js": "tesseract.mjs",
   "../domain/campus": "campus.mjs",
+  "../import/campus-library": "campus-library.mjs",
   "../import/campus-message": "campus-message.mjs",
   "./campus-inbox": "campus-inbox.mjs",
   "../domain/planner": "planner.mjs",
@@ -64,6 +65,7 @@ function rewriteImports(source) {
 const files = {
   "planner.mjs": "src/domain/planner.ts",
   "campus.mjs": "src/domain/campus.ts",
+  "campus-library.mjs": "src/import/campus-library.ts",
   "campus-message.mjs": "src/import/campus-message.ts",
   "campus-inbox.mjs": "src/ui/campus-inbox.tsx",
   "reading.mjs": "src/import/reading.ts",

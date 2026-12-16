@@ -53,10 +53,30 @@ python -B tools/campus/collect.py --sources examples/campus/gs-public.json --roo
 
 输出在 `downloads/2026fall/GS/`。`sync-*.json` 记录标题、来源、文件名和 SHA-256。相同内容复用文件。检查 `issues`，读取不完整时不要把缺失的资料当作已撤回。
 
-## 接入 Blackboard Assistant
+<a id="blackboard"></a>
+## 同步一门 Blackboard 课程
 
-此版本调用 [Blackboard Assistant](https://github.com/ChenBalfour/Blackboard-Assistant) 的 `sync_attachment.py save` 做附件归档。先用自己的浏览器下载有权访问的课程资料。可以直接在叙时中选择文件，归档是可选步骤。当前还不能在叙时里自动遍历已登录的 BB 课程。
+首次使用需要 Edge 或 Chrome 和以下可选依赖。在仓库根目录运行。如果已将可选依赖安装在本机项目的 `.sites-runtime/pw-local`，可以跳过安装。
 
+```powershell
+python -m pip install -r tools/campus/requirements-bb.txt
+python -B tools/campus/blackboard.py
+```
+
+1. 输入稳定的学期代号和课程代号，例如 `2026fall` 和 `DEMO101`。也可以直接传 `--term 2026fall --course DEMO101`。使用 Chrome 时追加 `--browser chrome`。
+2. 在新开的临时浏览器里自行登录，在一门课里打开 **Announcements 或 Course Content 列表**，只保留一个课程页面。回终端按回车，核对编号再输入 `y`。同步期间不要切换课程。叙时不会读取其他浏览器配置，不要求你复制密码或 Cookie。
+3. 程序读取该课菜单里支持的公告、课程资料目录和分页，下载正文与常见附件。失败时可按 `r` 重试。终端显示每项状态、上次完整同步时间和目录。登录失效、出现跳转或页面不受支持时，请回到课程页面核对。未核实的旧文件保留并跳过。
+4. 打开本机校园版，在「课程收件箱 → 打开已同步的课程文件夹」选择最后一级课程文件夹，例如 `$HOME/XushiMaterials/bb/2026fall/DEMO101`。浏览器会请求读取整个所选目录的权限，请只选该课程目录。叙时用最新清单逐个核对 SHA-256，遇到文件缺失、损坏或未核实会跳过。
+5. 填任务名称、班别和课节。在「添加资料」输入学号，勾选与本次任务有关的名单和安排，点「解析选中资料」。可补充群消息。确认后再保存。下次重复同步时沿用相同学期和课程代号。换了新的 BB 课程编号则用新目录。
+6. 目录里的 `sync-*.json` 用于核对条目、来源、版本和同步状态。请勿修改以哈希命名的原件。在另一个位置记笔记。关掉同步程序后，可按课程整体复制该目录备份。要清除时先核对备份和课程目录，再删除对应的本地目录，另行清理可选工作副本和浏览器里已保存的日程。
+
+**适用范围**　目前按 Learn Original 的课程列表和公告结构实现，已通过模拟页面的 Edge 测试。真实课程仍需验证。只读取同站允许的列表和附件，不读取私信、成绩或提交入口。每轮最多 25 个列表页，每门课最多 100 个逻辑文件，含未核实记录。每份不超过 12 MB，每轮保存不超过 80 MB。动态渲染的 Ultra 页面、外部存储、无明确文件类型、同一条目内重名附件等可能需要手动补录。ZIP 和 Notebook 仅归档。不要把一次成功同步当作整门课已经查全。
+
+### 选用 Blackboard Assistant 归档
+
+需要可编辑副本时，可在同步命令后加 `--skill ../Blackboard-Assistant/skills/blackboard-assistant`。程序会调用 [Blackboard Assistant](https://github.com/ChenBalfour/Blackboard-Assistant) 的 `sync_attachment.py save`，工作副本放在同步根目录下的 `_working`。同步目录本身保留历史内容。`--retain-originals` 另行启用 BB 助手的教师版本功能。
+
+也可以自行在浏览器下载有权访问的课程资料，直接在叙时选择文件，或者按下方清单单独归档。
 将下列示例保存为仓库外的 `manifest.json`，让 `roster.csv` 与其相邻。`download` 是相对来源路径，`item` 是同一材料历次修订共用的归档路径。学期、课程、标签使用字母、数字、下划线和短横线。
 
 ```json
@@ -89,3 +109,5 @@ python -B -m unittest discover -s tools/campus
 ```
 
 自动测试只使用虚构资料和模拟校网。没有相邻的 BB 仓库时可设 `XUSHI_BB_SKILL` 指向其技能目录，否则归档测试会跳过。下一阶段见[开发路线](campus-roadmap.md)和 [GitHub 任务总览](https://github.com/ChenBalfour/xushi-planner/issues/1)。
+
+如已安装可选依赖，PowerShell 设置 `$env:XUSHI_BROWSER="msedge"` 后再次运行 Python 测试，即可包含 Edge 全流程测试。该测试只访问本机页面，学校网址均由虚构响应替代。

@@ -37,3 +37,12 @@
 .campus-public article{padding-top:10px;margin-top:8px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .campus-public .inline-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .campus-public a,.campus-public .text-button{font-size:.83rem;color:var(--purple)}
+.campus-folder{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:var(--gold-bg)}
+.campus-folder label{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.campus-pick{max-height:230px;overflow:auto;margin-block:7px 12px}
+.campus-pick>div,.campus-pick label{display:flex;align-items:center;gap:9px}
+.campus-pick>div{border-top:1px solid var(--line);padding-block:7px;justify-content:space-between}
+.campus-pick label{flex-direction:row;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.campus-pick input[type=checkbox]{flex:none;width:16px;height:16px;accent-color:var(--purple)}
+.campus-pick small{display:block;color:var(--muted)}
+.campus-pick a{flex:none}

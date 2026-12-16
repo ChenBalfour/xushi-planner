@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, ChevronRight, FolderOpen, Inbox, Plus, Trash2 } from "lucide-react";
 import { describeTime, itemDay, type Item } from "../domain/planner";
 import { courseKey, demoPlan, demoText, initialPlan, inspectDrafts, localFiles, readInOrder, reviseItem, suggest, teachingDay, type Plan } from "../domain/campus";
+import { openLibrary } from "../import/campus-library";
 import { readScreenshot } from "../import/reading";
 import type { CampusEvent } from "../import/campus-message";
 import { Dialog, type Save } from "./planner-editor";
@@ -60,6 +61,8 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
   const [choices,setChoices] = useState<Record<string, string>>({});
   const [info, setInfo] = useState("");
   const [fileCount, setFileCount] = useState(0);
+  const [library, setLibrary] = useState<Awaited<ReturnType<typeof openLibrary>>>();
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [publicFiles,setPublicFiles] = useState<PublicFile[]>([]);
   const local = localFiles();
   async function syncPublic(attachments: boolean) {
@@ -86,9 +89,29 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
     setPlan(p => ({...p, ...value}));
   }
   function loadCourse(p: Plan, demo=false) {
-    setPublicFiles([]); setPlan({...p}); setChat(demo ? demoText : ""); setSent(demo ? "2026-11-15" : "");
+    if (demo || library?.course !== p.course || library?.term !== p.term) setLibrary(undefined);
+    setSelectedFiles([]); setPublicFiles([]); setPlan({...p}); setChat(demo ? demoText : ""); setSent(demo ? "2026-11-15" : "");
     setDocs([]); setFeedback([]); setFileCount(0); setStudent(""); setName(""); setInfo(""); setPresentation(true);
     setStep(0); setChoices({});
+  }
+  async function openFolder(files: File[]) {
+    if (!local || busy || !files.length) return;
+    setBusy(true);
+    try {
+      const folder = await openLibrary(files);
+      if (folder.term !== plan.term.trim() || folder.course !== plan.course.trim()) {
+        loadCourse({...initialPlan, term: folder.term, course: folder.course});
+      } else {
+        setDocs([]); setFeedback([]); setFileCount(0);
+        if (plan.groupRef || plan.weekRef) {
+          patch({team:plan.groupRef?"":plan.team, groupRef:"", week:"", weekRef:"", actualDay:""});
+        }
+        setInfo("");
+      }
+      setSelectedFiles([]);
+      setLibrary(folder);
+    } catch (e) { setInfo(e instanceof Error ? e.message : "无法读取同步清单。"); }
+    finally { setBusy(false); }
   }
   function remember(remove=false) {
     if (!plan.term.trim() || !plan.course.trim() || !plan.assignment.trim()) return setInfo("先填写学期、课程和任务。");
@@ -102,6 +125,7 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
   function field(label: string, key: keyof Plan, placeholder="", type="text", max=40) {
     return <label>{label}<input type={type} value={plan[key]} maxLength={max} placeholder={placeholder} onChange={e => {
       const value = e.target.value;
+      if (key === "course" || key === "term") {setLibrary(undefined);setSelectedFiles([]);}
       if (["course","term","assignment"].includes(key) && plan[key] && (plan.team || plan.week || plan.actualDay || docs.length || feedback.length)) {
         setDocs([]); setFeedback([]); setFileCount(0);
         patch({team:"", week:"", groupRef:"", weekRef:"", actualDay:""});
@@ -131,7 +155,7 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
     if (plan.team) groups.add(plan.team);
     if (plan.week) weeks.add(plan.week);
     await readInOrder(files, async (file,i) => {
-      const label = source || "材料 " + (fileCount+i+1);
+      const label = source || library?.entries.find(row=>row.file === file)?.ref || "材料 " + (fileCount+i+1);
       try {
         if (file.size > 12*1024*1024) throw new Error("超过 12 MB。");
         const response = await fetch("/xushi-local/extract", {method:"POST", body:file, headers:{
@@ -149,7 +173,7 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
           weeks.add(String(w.value)); next.week = String(w.value); next.weekRef = label + " " + w.ref;
         }
         nextEvents.push(...out.events.map(row => ({...row,ref:label + " " + row.ref})));
-        notes[i] = label + " · " + file.name + "　" + [
+        notes[i] = label + " · " + (library?.entries.find(row=>row.file === file)?.title || file.name) + "　" + [
           ...out.groups.map(g => "第 " + g.value + " 组（" + g.ref + "）"),
           ...out.weeks.map(w => "第 " + w.value + " 周（" + w.ref + "）"),
           ...out.events.map(v => v.title+" "+v.date), ...out.warnings,
@@ -208,6 +232,16 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
     <nav className="campus-steps">{labels.map((label,i) => <button key={label} disabled={busy} aria-current={step===i?"step":undefined} onClick={() => move(i)}><span>{i+1}</span>{label}</button>)}</nav>
     {!step && <>
       <div className="campus-lead"><p>每次整理一门课的一个任务。</p><button className="text-button" onClick={() => loadCourse(demoPlan,true)}>填入虚构示例</button></div>
+      {local && <div className="campus-folder">
+        <label className="text-button"><FolderOpen size={16}/>打开已同步的课程文件夹
+          <input hidden type="file" multiple disabled={busy} ref={el=>{el?.setAttribute("webkitdirectory", "");}}
+            onChange={e=>{void openFolder(Array.from(e.target.files||[]));e.target.value="";}}/>
+        </label>
+        {library ? <div className="small-note" role="status">{library.course} · 已校验 {library.entries.length} 份资料 · {new Date(library.checked).toLocaleString("zh-CN")}
+          {library.warnings.slice(0,4).map((msg,i)=><p key={i}>{msg}</p>)}
+          <p>填写任务名称和课节后，在下一步勾选所需材料。</p></div>
+          : <p className="small-note">选择含同步清单的单门课程目录。切换课程会重置本轮填写的内容。</p>}
+      </div>}
       {profiles.length>0 && <div className="campus-tags">{profiles.map(p => <button key={courseKey(p)} onClick={()=>loadCourse(p)}>{p.term} · {p.course} / {p.assignment}</button>)}</div>}
       <div className="form-fields">
         {field("学期","term","2026 秋")}{field("课程","course","NLP")}
@@ -229,6 +263,20 @@ export function CampusInbox({records, save, close, saved, cloud}: Props) {
     {step===1 && <fieldset className="campus-inputs" disabled={busy}>
       {local ? <>
         <div className="form-fields">{presentation && <><label>学号（仅匹配名单）<input autoComplete="off" value={student} maxLength={50} onChange={e=>changeIdentity(()=>setStudent(e.target.value))}/></label><label>姓名（无学号时）<input autoComplete="off" maxLength={60} value={name} onChange={e=>changeIdentity(()=>setName(e.target.value))}/></label></>}</div>
+        {library && <section className="campus-public">
+          <strong>已同步的课程资料 · {library.course}</strong>
+          <p className="small-note">只勾选与本次任务有关的材料。需要识别分组时先在上方填写学号。</p>
+          <div className="campus-pick">{library.entries.map(({file,title,ref,date,page})=>
+            <div key={ref}>
+              <label><input type="checkbox" checked={selectedFiles.includes(file)}
+                onChange={e=>setSelectedFiles(e.target.checked?[...selectedFiles,file]:selectedFiles.filter(x=>x!==file))}/>
+                <span>{title}<small>{ref} · {file.name.split(".").pop()?.toUpperCase()} {date}</small></span>
+              </label>
+              {page && <a href={page} target="_blank" rel="noreferrer">来源 ↗</a>}
+            </div>)}</div>
+          <button className="button secondary" disabled={!selectedFiles.length || selectedFiles.length>12}
+            onClick={()=>{void readFiles(selectedFiles);setSelectedFiles([]);}}>解析选中资料 {selectedFiles.length} / 12</button>
+        </section>}
         <details className="campus-public">
           <summary>从研究生院官网读取公开通知</summary>
           <p className="small-note">直接连接学校网站，仅获取公开内容。附件按需读取，本次合计不超过 20 MB。</p>

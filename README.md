@@ -14,6 +14,8 @@ python -B tools/campus/serve.py
 
 打开 [校园版](http://127.0.0.1:4174/xushi-planner/)，点击「课程收件箱 → 填入虚构示例」。
 
+要从 Blackboard 读取资料，按[单门课程同步指南](docs/campus-local.md#blackboard)安装可选依赖，然后运行 `python -B tools/campus/blackboard.py`。登录和选课由本人完成，学校原件保存在本机。
+
 ## 已发布的试用版
 
 [打开叙时试用版](https://chenbalfour.github.io/xushi-planner/)

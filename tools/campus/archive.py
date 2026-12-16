@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -122,6 +123,9 @@ def main():
     for idx, obj in enumerate(files, 1):
         rec = {"ordinal": idx}
         try:
+            if obj.get("stale") or obj.get("status") == "unverified":
+                results.append({"ordinal": idx, "success": False, "status": "unverified"})
+                continue
             item, download = obj["item"], obj["download"]
             if not (safe_rel(item) and safe_rel(download)):
                 raise ValueError
@@ -131,6 +135,8 @@ def main():
                 raise ValueError
             src = mbase / download
             if not check_download(download, mbase):
+                raise ValueError
+            if "sha256" in obj and hashlib.sha256(src.read_bytes()).hexdigest() != obj["sha256"]:
                 raise ValueError
             cmd = [sys.executable, "-B", str(sync), "save", str(course_root), str(src.resolve()), item]
             if a.retain_originals:
