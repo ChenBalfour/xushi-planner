@@ -86,3 +86,33 @@ test("private deployment isolates records and rejects outdated writes", async ()
     database.close();
   }
 });
+
+test("the demo importer recognizes a campus replay, a repeat and a revised teaching week", async () => {
+  const { replay } = await import("../scripts/campus-replay.mjs");
+  const data = JSON.parse(await readFile(new URL("examples/campus/presentation.json", root), "utf8"));
+  const html = await readDemo(demoPrefix + "index.html");
+  const script = html.match(/src="([^"]+)"/)[1];
+  const entry = new URL("./planner.mjs", new URL(script, site + demoPrefix)).pathname;
+  const planner = await linkModule(entry, readDemo);
+  await planner.evaluate();
+  const { readJson, review, draftProblem } = planner.namespace;
+  function preview(existing) {
+    const { drafts, issues } = readJson(JSON.stringify(replay(data)));
+    assert.deepEqual(issues, []);
+    assert.equal(drafts.length, 2);
+    assert.deepEqual(drafts.map(draftProblem), ["", ""]);
+    return drafts.map(draft => ({ draft, decision: review(draft, existing) }));
+  }
+  const first = preview([]);
+  assert.deepEqual(first.map(row => row.decision.kind), ["new", "new"]);
+  const saved = first.map(({ draft }) => ({ ...draft, id: crypto.randomUUID(), done: false }));
+  assert.deepEqual(preview(saved).map(row => row.decision.kind), ["duplicate", "duplicate"]);
+  data.presentations[0].week = 12;
+  const expected = JSON.parse(await readFile(new URL("examples/campus/revised.json", root), "utf8"));
+  assert.deepEqual(replay(data), expected);
+  const revised = preview(saved);
+  assert.deepEqual(revised.map(row => row.decision.kind), ["changed", "changed"]);
+  assert.deepEqual(revised.map(row => row.decision.item.id), saved.map(item => item.id));
+  assert.equal(revised[0].draft.startAt, "2026-11-25T14:00:00+08:00");
+  assert.equal(revised[1].draft.dueAt, "2026-11-24T20:00:00+08:00");
+});
