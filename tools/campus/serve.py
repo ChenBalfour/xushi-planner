@@ -139,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
             return unquote(raw, errors="replace") if raw else ""
 
         try:
-            result = parse_file(suffix, data, field("X-Student"), field("X-Name"), field("X-Group"))
+            result = parse_file(suffix, data, field("X-Student"), field("X-Name"), field("X-Group"), field("X-Material")[:200])
             body = json.dumps(result, ensure_ascii=False).encode()
         except InputError as exc:
             return self._error(400, str(exc))

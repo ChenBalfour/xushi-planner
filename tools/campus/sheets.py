@@ -105,7 +105,7 @@ def _load_xlsx(data: bytes):
                             raise ValueError("合并范围过大")
                         for r in range(a, b):
                             rows[r][x-1] = rows[a-1][x-1]
-                sheets.append((f"工作表 {i}", rows))
+                sheets.append((f"工作表 {i}", rows, ws.title))
         return sheets
     finally:
         wb.close()
@@ -127,7 +127,7 @@ def _load_csv(data: bytes) -> list[tuple[str, list[list[Any]]]]:
         if i >= MAX_ROWS or len(row) > MAX_COLS:
             raise ValueError("CSV 行数超过限制")
         rows.append(row)
-    return [("CSV", rows)]
+    return [("CSV", rows, "")]
 
 
 def _header_map(header: list[Any]) -> dict[str, int] | None:
@@ -163,17 +163,25 @@ def _cell(row: list[Any], idx: int | None) -> Any:
     return row[idx]
 
 
-def read_sheet(suffix, data, student_id, name, group):
+def read_sheet(suffix, data, student_id, name, group, title=""):
+    from campus_signals import infer, status
     sheets = _load_xlsx(data) if suffix == '.xlsx' else _load_csv(data)
     matched, schedules, warnings = [], [], []
     saw_roster = False
-    for sheet, rows in sheets:
+    signs = infer([("文件", title)])
+    has_order = False
+    states = {signs["status"]}
+    for sheet, rows, tab in sheets:
+        states.add(status(tab))
+        for row in rows:
+            states.add(status(" ".join(str(v) for v in row if isinstance(v, str))))
         header = _find_header(rows)
         if not header:
             continue
         index, fields = header
         roster = "id" in fields or "name" in fields
         saw_roster |= roster
+        has_order |= "week" in fields
         for number, row in enumerate(rows[index+1:], index+2):
             ref = f"{sheet} 第 {number} 行"
             values = _groups(_cell(row, fields["group"]))
@@ -206,4 +214,6 @@ def read_sheet(suffix, data, student_id, name, group):
         weeks = []
     if not groups and not weeks and not warnings:
         warnings.append("未找到适用行，请先确认本人的组号和表头。")
-    return dict(groups=groups, weeks=weeks[:1], warnings=warnings, events=[])
+    signs.update(roster=saw_roster, order=has_order, presentation=has_order,
+                 status=next(s for s in ("withdrawn", "hold", "final", "unknown") if s in states))
+    return dict(groups=groups, weeks=weeks[:1], warnings=warnings, events=[], signals=signs)

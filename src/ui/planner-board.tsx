@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Inbox, Plus, Upload, X } from "lucide-react";
 import { categories, dayShift, describeTime, itemDay, itemSchema, localClock, localDate, timestamp, weekOf, type Category, type Draft, type Item } from "../domain/planner";
+import { loadLedger, saveLedger, setCampusLock } from "../domain/campus-state";
 import { CampusInbox, CampusSidebar } from "./campus-inbox";
 import { ImportEditor, ItemDetails, ItemEditor, type Save } from "./planner-editor";
 
@@ -141,6 +142,7 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
   const [detail, setDetail] = useState<Item>();
   const [importMode, setImportMode] = useState<"file" | "ai">();
   const [toast, setToast] = useState("");
+  const [, bumpLock] = useState(0);
   const showDemo = demo && records.length === 0;
   const displayed = showDemo ? demoItems(weekOf(today)) : records;
   const week = weekOf(anchor);
@@ -199,6 +201,13 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
     if (item.source === "demo") void save([{ ...item, id: crypto.randomUUID(), done: !item.done, source: "manual" }], message);
     else void save(records.map(row => row.id === item.id ? { ...row, done: !row.done } : row), message);
   }
+  const detailLocked = Boolean(detail?.externalId && loadLedger()[detail.externalId]?.locked);
+  function toggleDetailLock() {
+    if (!detail?.externalId) return;
+    saveLedger(setCampusLock(loadLedger(), detail, !detailLocked));
+    bumpLock(value => value + 1);
+    setToast(detailLocked ? "已解除时间锁定" : "已锁定当前时间，校园改期不会自动覆盖");
+  }
   const periodType = view === "week" ? "周" : "月";
   const periodLabel = view === "week" ? weekName(week) : monthName(anchor);
   function navigate(direction: number) {
@@ -221,11 +230,10 @@ export default function PlannerBoard({ today, cloud, publicDemo = false }: { tod
         {campus ? <CampusSidebar items={period} open={setDetail} inbox={()=>setInbox(true)}/> : <LearningList rows={study} open={open} onToggle={toggle} onAdd={() => add("study_task")}/>}
       </div>
     </main>
-    {inbox && <CampusInbox records={records} save={save} close={()=>setInbox(false)} saved={date=>{setInbox(false);setAnchor(date);setTab("calendar");setFilter(f=>f.includes("school")?f:[...f,"school"]);}} cloud={cloud}/>}
-    {detail && <ItemDetails item={detail} close={() => setDetail(undefined)} edit={() => { setDetail(undefined); open(detail); }}/>}
+    {inbox && <CampusInbox records={records} save={save} close={()=>setInbox(false)} saved={(date, shouldClose)=>{setAnchor(date);setTab("calendar");setFilter(f=>f.includes("school")?f:[...f,"school"]);if(shouldClose)setInbox(false);}} cloud={cloud} today={today}/>}
+    {detail && <ItemDetails item={detail} close={() => setDetail(undefined)} edit={() => { setDetail(undefined); open(detail); }} locked={detailLocked} onToggleLock={detail.source === "campus" && detail.externalId ? toggleDetailLock : undefined}/>}
     {edit && <ItemEditor initial={edit.initial} item={edit.item} records={records} save={save} close={() => setEdit(undefined)}/>}
     {importMode && <ImportEditor records={records} save={save} close={() => setImportMode(undefined)} initiallyAi={importMode === "ai"} cloud={cloud}/>}
     {toast && <div className="toast" role="status">{toast}<button className="icon-button" aria-label="关闭状态提示" onClick={() => setToast("")}><X size={18}/></button></div>}
   </div>;
 }
-

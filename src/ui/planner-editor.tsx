@@ -7,23 +7,24 @@ import { readNotes, readScreenshot } from "../import/reading";
 
 export type Save = (items: Item[], message: string) => Promise<boolean>;
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, className, closeLabel = "关闭" }: { title: string; onClose: () => void; children: ReactNode; className?: string; closeLabel?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} className="planner-dialog" onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-label={title}>
-    <div className="dialog-content"><header className="dialog-title"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header>{children}</div>
+  return <dialog ref={ref} className={"planner-dialog" + (className ? " " + className : "")} onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-label={title}>
+    <div className="dialog-content"><header className="dialog-title"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label={closeLabel}><X size={20} /></button></header>{children}</div>
   </dialog>;
 }
 
-export function ItemDetails({ item, close, edit }: { item: Item; close: () => void; edit: () => void }) {
+export function ItemDetails({ item, close, edit, locked, onToggleLock }: { item: Item; close: () => void; edit: () => void; locked?: boolean; onToggleLock?: () => void }) {
   return <Dialog title={item.title} onClose={close}>
     <dl className="item-details">
       <div><dt>时间</dt><dd>{describeTime(item)}</dd></div>
       <div><dt>归属</dt><dd>{categories[item.category]}</dd></div>
       {item.group && <div><dt>课程或项目</dt><dd>{item.group}</dd></div>}
       {item.evidence && <div><dt>依据</dt><dd>{item.evidence}</dd></div>}
+      {locked && <div><dt>时间锁定</dt><dd>已锁定：校园改期不会自动覆盖，需要改期时先在收件箱解除锁定。</dd></div>}
     </dl>
-    <footer className="dialog-actions"><span className="spacer"/><button className="button secondary" onClick={edit}>编辑事项</button><button className="button primary" onClick={close}>完成</button></footer>
+    <footer className="dialog-actions">{onToggleLock && <button type="button" className="text-button" onClick={onToggleLock}>{locked ? "解除时间锁定" : "锁定时间"}</button>}<span className="spacer"/><button className="button secondary" onClick={edit}>编辑事项</button><button className="button primary" onClick={close}>完成</button></footer>
   </Dialog>;
 }
 

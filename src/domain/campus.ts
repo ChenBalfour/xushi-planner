@@ -1,9 +1,9 @@
 import { dayShift, draftProblem, review, timestamp, type Draft, type Item } from "../domain/planner";
-import { parseCampusMessage, validDay, type CampusEvent } from "../import/campus-message";
+import { parseCampusMessage, validDay, type CampusEvent, type ChatFacts } from "../import/campus-message";
 
 export const initialPlan = {
   term: "", course: "", assignment: "", section: "", team: "", week: "", firstMonday: "",
-  weekday: "3", start: "", end: "", skipped: "", actualDay: "", note: "", groupRef: "", weekRef: "",
+  weekday: "3", start: "", end: "", skipped: "", actualDay: "", note: "", groupRef: "", weekRef: "", calendarRef: "", sectionRef: "",
 };
 export type Plan = typeof initialPlan;
 export const demoPlan: Plan = {
@@ -32,8 +32,32 @@ export function teachingDay(plan: Plan): string {
   return dayShift(monday, weekday - 1);
 }
 
+const normalizeText = (value = "") => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
+// Events keep a stable identity across reschedules and repeats. The date and time are
+// deliberately absent: changing them must update the same item, not create another one.
+function shortHash(value: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function eventId(source: CampusEvent, seq: Map<string, number>) {
+  const origin = source.ref.startsWith("群消息") ? "chat" : "notice";
+  const base = origin + ":" + source.kind + ":" + shortHash(normalizeText(source.ref) + "|" + normalizeText(source.title));
+  const count = seq.get(base) ?? 0;
+  seq.set(base, count + 1);
+  return count ? base + ":" + count : base;
+}
+
 export function suggest(plan: Plan, message: string, sentOn: string, docs: CampusEvent[], present: boolean) {
-  const chat = parseCampusMessage(message, sentOn, plan.team, plan.section);
+  return suggestFromFacts(plan, parseCampusMessage(message, sentOn, plan.team, plan.section), docs, present);
+}
+
+export function suggestFromFacts(plan: Plan, chat: ChatFacts, docs: CampusEvent[], present: boolean) {
   const warnings = [...chat.warnings], drafts: Draft[] = [];
   const course = plan.course.trim(), assignment = plan.assignment.trim();
   if (!plan.term.trim() || !course || !assignment) {
@@ -43,7 +67,7 @@ export function suggest(plan: Plan, message: string, sentOn: string, docs: Campu
   function add(id: string, title: string, refs: string[], fields: Partial<Draft> & Pick<Draft, "type">) {
     const draft: Draft = {
       category: "school", group: course, source: "campus", title,
-      externalId: key + ":" + id, evidence: refs.filter(Boolean).join(" · "), ...fields,
+      externalId: key + ":" + id, evidence: refs.filter(Boolean).join(" · ").slice(0, 240), ...fields,
     };
     const error = draftProblem(draft);
     if (error) warnings.push(title + "：" + error);
@@ -51,15 +75,16 @@ export function suggest(plan: Plan, message: string, sentOn: string, docs: Campu
   }
   if (present) {
     const day = teachingDay(plan);
-    if (!plan.team.trim() || !plan.section.trim()) warnings.push("请确认本次分组和课节班别。");
+    const team = plan.team.trim(), section = plan.section.trim();
+    if (!team || !section) warnings.push("请确认本次分组和课节班别。");
     else if (!day) warnings.push("请填写教学周、首周周一和有效的停课周，或直接确认实际展示日期。");
     else if (!plan.start || !plan.end || plan.start >= plan.end) warnings.push("请确认课节起止时间。");
     else {
       const refs = [
         plan.groupRef || "手动确认分组", plan.actualDay ? "已确认实际日期" : (plan.weekRef || "本人确认") + " 第 " + Number(plan.week) + " 周",
-        plan.section + " 班课节", plan.note.trim(),
+        plan.calendarRef, section + " 班课节", plan.sectionRef, plan.note.trim(),
       ];
-      add("presentation", assignment + " · 第 " + plan.team + " 组（所在课节）", refs, {
+      add("presentation", assignment + " · 第 " + team + " 组（所在课节）", refs, {
         type: "event", startAt: timestamp(day, plan.start), endAt: timestamp(day, plan.end),
       });
       if (chat.relative) {
@@ -71,20 +96,11 @@ export function suggest(plan: Plan, message: string, sentOn: string, docs: Campu
     }
   } else if (chat.relative) warnings.push("组内相对截止需要先确定展示日期。");
 
-  const buckets = new Map<string, CampusEvent[]>();
+  const seq = new Map<string, number>();
   for (const source of [...docs, ...chat.events]) {
-    const id = (source.ref.startsWith("群消息") ? "chat:" : "notice:") + source.kind;
-    buckets.set(id, [...(buckets.get(id) || []), source]);
-  }
-  for (const [id, rows] of buckets) {
-    const row = rows[0];
-    if (rows.some(s => s.date !== row.date || s.start !== row.start || s.end !== row.end)) {
-      warnings.push(row.title + "有多个时间，请分任务导入或先核对冲突。");
-      continue;
-    }
-    const fields = row.kind === "deadline" ? { type: "deadline" as const, ...(row.start ? { dueAt: timestamp(row.date, row.start) } : { date: row.date }) }
-      : { type: "event" as const, ...(row.start ? { startAt: timestamp(row.date, row.start), endAt: timestamp(row.date, row.end) } : { date: row.date }) };
-    add(id, assignment + " · " + row.title, [row.ref, plan.note.trim()], fields);
+    const fields = source.kind === "deadline" ? { type: "deadline" as const, ...(source.start ? { dueAt: timestamp(source.date, source.start) } : { date: source.date }) }
+      : { type: "event" as const, ...(source.start ? { startAt: timestamp(source.date, source.start), endAt: timestamp(source.date, source.end) } : { date: source.date }) };
+    add(eventId(source, seq), source.title, [source.ref, plan.note.trim()], fields);
   }
   return {drafts, warnings};
 }

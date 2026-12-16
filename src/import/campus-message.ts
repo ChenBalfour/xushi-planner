@@ -4,6 +4,16 @@ export type CampusEvent = {
   kind: "exam" | "meeting" | "deadline"; date: string; start: string; end: string; title: string; ref: string;
 };
 
+export type ChatRelative = { daysBefore: number; cutoff: string; ref: string };
+export type ChatFacts = { events: CampusEvent[]; warnings: string[]; relative?: ChatRelative };
+
+const relativeDay = /今天|今晚|明天|明晚|后天|后晚|[本下]周/;
+
+/** Relative weekdays in a message need the original send date. */
+export function needsSentDate(text: string) {
+  return relativeDay.test(text || "");
+}
+
 const digits = "零一二三四五六七八九";
 function numeral(s: string) {
   if (s === "两") return "2";
@@ -42,7 +52,7 @@ function messageDate(line: string, sent: string) {
   return rel ? dayShift(sent, "今明后".indexOf(rel[0][0])) : "";
 }
 
-export function parseCampusMessage(text: string, sentOn: string, team = "", section = "") {
+export function parseCampusMessage(text: string, sentOn: string, team = "", section = ""): ChatFacts {
   const events: CampusEvent[] = [], warnings: string[] = [];
   const cutoffs = new Map<string, {daysBefore: number; cutoff: string; ref: string}>();
   text.slice(0, 5000).split(/\r?\n/).forEach((raw, i) => {
